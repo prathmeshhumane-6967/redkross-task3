@@ -1,0 +1,74 @@
+# worm_recon.yml
+# ---------------------------------------------------------------------------
+# Author : Prathmesh Humane (Intern 2414) - RedKross Research Foundation
+# Purpose: DEFENSIVE, CONCEPTUAL Sigma rules for worm reconnaissance and
+#          propagation behaviour, written for Milestone Task 3.
+#
+# ⚠️  CONCEPTUAL / EXPERIMENTAL — NOT PRODUCTION-READY.
+#     Thresholds (e.g. count > 50) are starting guesses, not tuned values.
+#     Legitimate vulnerability scanners and discovery tools will trigger these.
+#     Baseline your own environment and tune thresholds before live use.
+# ---------------------------------------------------------------------------
+
+# Rule 1: one internal host connecting to many internal hosts (worm scanning)
+title: Internal Host Mass Connection Attempts (Worm Recon)
+id: 2414-redkross-worm-recon-01
+status: experimental
+description: >
+  Detects a single internal source attempting connections to a large number
+  of internal destinations in a short window - the reconnaissance stage common
+  to all four worm variants. Widen the timeframe to catch the slow,
+  latency-adaptive variant.
+author: Intern 2414 - RedKross
+tags:
+  - attack.lateral_movement
+  - attack.t1210
+  - attack.discovery
+logsource:
+  category: firewall
+detection:
+  selection:
+    direction: 'internal'
+    action: 'denied'
+  timeframe: 5m
+  condition: selection | count(dst_ip) by src_ip > 50
+level: high
+falsepositives:
+  - Authorised vulnerability scanners
+  - Network discovery / asset-inventory tools
+  - Monitoring systems that poll many hosts
+
+---
+
+# Rule 2: cloud identity used against a service it has never touched before
+title: Cloud Identity Accessing New Service (Cloud-Native Worm)
+id: 2414-redkross-worm-recon-02
+status: experimental
+description: >
+  Detects a cloud workload/identity invoking an API or service it has no
+  baseline history of using - a sign of the Cloud-Native worm spreading across
+  the permission graph. Requires a per-identity behavioural baseline.
+author: Intern 2414 - RedKross
+tags:
+  - attack.lateral_movement
+  - attack.t1021
+  - attack.t1580
+  - attack.credential_access
+  - attack.t1528
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventName:
+      - 'AssumeRole'
+      - 'ListBuckets'
+      - 'GetSecretValue'
+  filter_known:
+    # populate with the identity's normal (baselined) actions
+    sourceIPAddress: 'known_good_ranges'
+  condition: selection and not filter_known
+level: medium
+falsepositives:
+  - New legitimate automation or deployment pipelines
+  - Administrators performing one-off tasks
